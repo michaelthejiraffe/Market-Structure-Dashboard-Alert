@@ -1,0 +1,123 @@
+import json
+import os
+from datetime import date, timedelta
+
+import gspread
+import pandas as pd
+import yfinance as yf
+from google.oauth2.service_account import Credentials
+
+GOOGLE_SHEETS_SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
+HISTORY_WORKSHEET_TITLE = "History"
+YAHOO_DATA_COLUMNS = (
+    "symbol",
+    "shortName",
+    "regularMarketPrice",
+    "regularMarketChange",
+    "regularMarketChangePercent",
+    "regularMarketVolume",
+    "marketCap",
+)
+HISTORY_HEADERS = ("Trading Date", *YAHOO_DATA_COLUMNS)
+
+
+def previous_weekday(day: date) -> date:
+    """Return the weekday before day, skipping Saturday and Sunday."""
+    previous_day = day - timedelta(days=1)
+    while previous_day.weekday() >= 5:
+        previous_day -= timedelta(days=1)
+    return previous_day
+
+
+def get_top_gainers(count: int = 100) -> pd.DataFrame:
+    response = yf.screen("day_gainers", count=count)
+    quotes = response.get("quotes", [])
+    data = pd.DataFrame(quotes)
+
+    return data.reindex(columns=YAHOO_DATA_COLUMNS)
+
+
+def upload_to_google_sheet(data: pd.DataFrame, trading_date: date) -> None:
+    """Append new ticker/date rows to the history worksheet."""
+    service_account_json = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
+    spreadsheet_id = os.getenv("GOOGLE_SHEET_ID")
+    if not service_account_json:
+        raise RuntimeError("Set the GOOGLE_SERVICE_ACCOUNT_JSON environment variable.")
+    if not spreadsheet_id:
+        raise RuntimeError("Set the GOOGLE_SHEET_ID environment variable.")
+    missing_columns = [
+        column for column in YAHOO_DATA_COLUMNS if column not in data.columns
+    ]
+    if missing_columns:
+        raise ValueError(
+            "Cannot upload data missing required columns: "
+            + ", ".join(missing_columns)
+        )
+
+    service_account_info = json.loads(service_account_json)
+    credentials = Credentials.from_service_account_info(
+        service_account_info,
+        scopes=GOOGLE_SHEETS_SCOPES,
+    )
+    client = gspread.authorize(credentials)
+    spreadsheet = client.open_by_key(spreadsheet_id)
+
+    headers = list(HISTORY_HEADERS)
+    try:
+        worksheet = spreadsheet.worksheet(HISTORY_WORKSHEET_TITLE)
+    except gspread.WorksheetNotFound:
+        worksheet = spreadsheet.add_worksheet(
+            title=HISTORY_WORKSHEET_TITLE,
+            rows="1000",
+            cols=str(len(headers)),
+        )
+
+    existing_rows = worksheet.get_all_values()
+    if not existing_rows:
+        worksheet.update(
+            values=[headers],
+            range_name="A1",
+            value_input_option="RAW",
+        )
+    elif existing_rows[0] != headers:
+        raise ValueError(
+            f"The {HISTORY_WORKSHEET_TITLE!r} worksheet headers must be: "
+            f"{', '.join(headers)}"
+        )
+
+    existing_pairs = {
+        (row[0], row[1].strip().upper())
+        for row in worksheet.get("A2:B")
+        if len(row) >= 2 and row[0] and row[1].strip()
+    }
+    clean_data = (
+        data.reindex(columns=YAHOO_DATA_COLUMNS)
+        .dropna(subset=["symbol"])
+        .drop_duplicates(subset=["symbol"])
+    )
+    clean_data = clean_data.astype(object).where(pd.notna(clean_data), "")
+    trading_date_text = trading_date.isoformat()
+    new_rows = []
+    for record in clean_data.to_dict(orient="records"):
+        symbol = str(record["symbol"]).strip().upper()
+        key = (trading_date_text, symbol)
+        if not symbol or key in existing_pairs:
+            continue
+        new_rows.append(
+            [trading_date_text, *[record[column] for column in YAHOO_DATA_COLUMNS]]
+        )
+        existing_pairs.add(key)
+
+    if new_rows:
+        worksheet.append_rows(new_rows, value_input_option="RAW")
+
+
+
+def main() -> None:
+    gainers = get_top_gainers()
+    print(gainers.to_string(index=False))
+    upload_to_google_sheet(gainers, trading_date=previous_weekday(date.today()))
+
+
+if __name__ == "__main__":
+    main()
