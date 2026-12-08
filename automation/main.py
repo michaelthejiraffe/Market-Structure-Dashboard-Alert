@@ -119,5 +119,7 @@ def main() -> None:
     upload_to_google_sheet(gainers, trading_date=previous_weekday(date.today()))
 
 
+
+
 if __name__ == "__main__":
     main()
