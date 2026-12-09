@@ -85,11 +85,6 @@ def upload_to_google_sheet(data: pd.DataFrame, trading_date: date) -> None:
             f"{', '.join(headers)}"
         )
 
-    existing_pairs = {
-        (row[0], row[1].strip().upper())
-        for row in worksheet.get("A2:B")
-        if len(row) >= 2 and row[0] and row[1].strip()
-    }
     clean_data = (
         data.reindex(columns=YAHOO_DATA_COLUMNS)
         .dropna(subset=["symbol"])
@@ -100,13 +95,11 @@ def upload_to_google_sheet(data: pd.DataFrame, trading_date: date) -> None:
     new_rows = []
     for record in clean_data.to_dict(orient="records"):
         symbol = str(record["symbol"]).strip().upper()
-        key = (trading_date_text, symbol)
-        if not symbol or key in existing_pairs:
+        if not symbol:
             continue
         new_rows.append(
             [trading_date_text, *[record[column] for column in YAHOO_DATA_COLUMNS]]
         )
-        existing_pairs.add(key)
 
     if new_rows:
         worksheet.append_rows(new_rows, value_input_option="RAW")

@@ -18,8 +18,8 @@ skipping weekends but not market holidays. The expected header order is
 `Trading Date` in column A, followed by the data columns (`symbol`, `shortName`, `regularMarketPrice`,
 `regularMarketChange`, `regularMarketChangePercent`, `regularMarketVolume`, and
 `marketCap`). If the worksheet is empty, the script creates this header row.
-Each `(Trading Date, symbol)` pair is added only once, so rerunning the workflow
-for the same day won't duplicate those entries. The
+Each run appends a new snapshot, including when rerun for the same day; repeated
+runs therefore create additional rows for the same ticker and trading date. The
 `upload_to_google_sheet(data, trading_date)` function can also be called directly
 with a pandas DataFrame and its trading date.
 
