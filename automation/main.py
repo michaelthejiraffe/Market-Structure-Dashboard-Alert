@@ -21,6 +21,12 @@ YAHOO_DATA_COLUMNS = (
 HISTORY_HEADERS = ("Trading Date", *YAHOO_DATA_COLUMNS)
 
 
+def get_biggest_losers(count: int  = 100):
+    response = yf.screen("day_losers", count = count)
+    quotes = response.get("quotes", [])
+    data = pd.DataFrame(quotes)
+    return data.reindex(columns = YAHOO_DATA_COLUMNS)
+
 def previous_weekday(day: date) -> date:
     """Return the weekday before day, skipping Saturday and Sunday."""
     previous_day = day - timedelta(days=1)
@@ -110,9 +116,13 @@ def main() -> None:
     gainers = get_top_gainers()
     print(gainers.to_string(index=False))
     upload_to_google_sheet(gainers, trading_date=previous_weekday(date.today()))
+    losers = get_biggest_losers()
 
 
 
 
 if __name__ == "__main__":
     main()
+
+
+print(get_biggest_losers())
