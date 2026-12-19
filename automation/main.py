@@ -9,6 +9,7 @@ from google.oauth2.service_account import Credentials
 
 GOOGLE_SHEETS_SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
 HISTORY_WORKSHEET_TITLE = "History"
+LOSER_WORKSHEET_TITLE = "topLosers"
 YAHOO_DATA_COLUMNS = (
     "symbol",
     "shortName",
@@ -43,10 +44,10 @@ def get_top_gainers(count: int = 100) -> pd.DataFrame:
     return data.reindex(columns=YAHOO_DATA_COLUMNS)
 
 
-def upload_to_google_sheet(data: pd.DataFrame, trading_date: date) -> None:
+def upload_to_google_sheet(data: pd.DataFrame, trading_date: date, headers_title : str ) -> None:
     """Append new ticker/date rows to the history worksheet."""
     service_account_json = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
-    spreadsheet_id = os.getenv("GOOGLE_SHEET_ID")
+    spreadsheet_id = "11Hc29bHT53LxOeBtn_M6upwW3O6cAVFuizI0L-83WoM"
     if not service_account_json:
         raise RuntimeError("Set the GOOGLE_SERVICE_ACCOUNT_JSON environment variable.")
     if not spreadsheet_id:
@@ -70,10 +71,10 @@ def upload_to_google_sheet(data: pd.DataFrame, trading_date: date) -> None:
 
     headers = list(HISTORY_HEADERS)
     try:
-        worksheet = spreadsheet.worksheet(HISTORY_WORKSHEET_TITLE)
+        worksheet = spreadsheet.worksheet(headers_title)
     except gspread.WorksheetNotFound:
         worksheet = spreadsheet.add_worksheet(
-            title=HISTORY_WORKSHEET_TITLE,
+            title=headers_title,
             rows="1000",
             cols=str(len(headers)),
         )
@@ -113,10 +114,11 @@ def upload_to_google_sheet(data: pd.DataFrame, trading_date: date) -> None:
 
 
 def main() -> None:
-    gainers = get_top_gainers()
-    print(gainers.to_string(index=False))
-    upload_to_google_sheet(gainers, trading_date=previous_weekday(date.today()))
+    gainers = get_top_gainers() 
+    print(gainers.to_string(index=False)) 
+    upload_to_google_sheet(gainers, trading_date=previous_weekday(date.today()), headers_title=HISTORY_WORKSHEET_TITLE)
     losers = get_biggest_losers()
+    upload_to_google_sheet(losers, trading_date=previous_weekday(date.today()), headers_title=LOSER_WORKSHEET_TITLE)
 
 
 
